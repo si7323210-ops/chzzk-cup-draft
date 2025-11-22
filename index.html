@@ -1,0 +1,817 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>치지직컵 드래프트 시뮬레이터</title>
+    <!-- Tailwind CSS CDN 로드 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons CDN 로드 -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        /* 폰트 설정 */
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap');
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #030712; /* Dark background */
+            color: #ffffff;
+            margin: 0;
+        }
+        
+        /* 커스텀 스크롤바 */
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: #111827; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #374151; border-radius: 3px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #4b5563; }
+
+        /* 애니메이션 정의 */
+        @keyframes bounceInUp { 
+            0% { transform: translateY(20px); opacity: 0; } 
+            50% { transform: translateY(-5px); opacity: 1; } 
+            100% { transform: translateY(0); opacity: 1; } 
+        }
+        .animate-bounce-in-up { 
+            animation: bounceInUp 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards; 
+        }
+
+        /* Toast notification animation */
+        @keyframes bounceIn { 
+            0% { transform: translate(-50%, 20px); opacity: 0; } 
+            50% { transform: translate(-50%, -5px); opacity: 1; } 
+            100% { transform: translate(-50%, 0); opacity: 1; } 
+        }
+        .animate-bounce-in { 
+            animation: bounceIn 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards; 
+        }
+
+        /* Fade-in animation for page transitions */
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-in {
+            animation: fadeIn 0.5s ease-out forwards;
+        }
+
+        /* Fixed size for icons */
+        .lucide { display: inline-block; }
+    </style>
+</head>
+<body>
+
+<div id="app" class="min-h-screen w-full relative overflow-x-hidden">
+    <!-- App content will be rendered here by JavaScript -->
+</div>
+
+<script>
+    // --- Global Variables and Setup ---
+    // Lucide Icons mapping (Necessary for dynamic rendering in HTML)
+    const lucide = window.lucide;
+    const icons = {
+        Trophy: lucide.createIcons.Trophy,
+        RefreshCw: lucide.createIcons.RefreshCw,
+        ChevronRight: lucide.createIcons.ChevronRight,
+        Check: lucide.createIcons.Check,
+        RotateCcw: lucide.createIcons.RotateCcw,
+        Settings: lucide.createIcons.Settings,
+        GripVertical: lucide.createIcons.GripVertical,
+        AlertCircle: lucide.createIcons.AlertCircle,
+        Copy: lucide.createIcons.Copy,
+        User: lucide.createIcons.User,
+        Users: lucide.createIcons.Users,
+    };
+
+    // --- Initial Data ---
+    const INITIAL_LEADERS = [
+        { id: 't1', name: '갱맘', position: 'JUNGLE' },
+        { id: 't2', name: '뱅', position: 'JUNGLE' },
+        { id: 't3', name: '소우릎', position: 'JUNGLE' },
+        { id: 't4', name: '울프', position: 'JUNGLE' },
+        { id: 't5', name: '큐베', position: 'JUNGLE' },
+    ];
+
+    const INITIAL_POOL = [
+        // TOP
+        { id: 'p1', name: '김뿡', position: 'TOP' },
+        { id: 'p2', name: '룩삼', position: 'TOP' },
+        { id: 'p3', name: '얍얍', position: 'TOP' },
+        { id: 'p4', name: '운타라', position: 'TOP' },
+        { id: 'p5', name: '한동숙', position: 'TOP' },
+        // MID
+        { id: 'p6', name: '랄로', position: 'MID' },
+        { id: 'p7', name: '앰비션', position: 'MID' },
+        { id: 'p8', name: '인섹', position: 'MID' },
+        { id: 'p9', name: '트롤야', position: 'MID' }, 
+        { id: 'p10', name: '피닉스박', position: 'MID' },
+        // BOTTOM
+        { id: 'p11', name: '괴물쥐', position: 'BOTTOM' },
+        { id: 'p12', name: '따효니', position: 'BOTTOM' },
+        { id: 'p13', name: '러너', position: 'BOTTOM' },
+        { id: 'p14', name: '명예훈장', position: 'BOTTOM' },
+        { id: 'p15', name: '삼식', position: 'BOTTOM' },
+        // SUPPORT
+        { id: 'p16', name: '던', position: 'SUPPORT' },
+        { id: 'p17', name: '소풍왔니', position: 'SUPPORT' },
+        { id: 'p18', name: '순당무', position: 'SUPPORT' },
+        { id: 'p19', name: '인간젤리', position: 'SUPPORT' },
+        { id: 'p20', name: '푸린', position: 'SUPPORT' },
+    ];
+
+    const POSITIONS = ['TOP', 'JUNGLE', 'MID', 'BOTTOM', 'SUPPORT'];
+    const POSITION_KR = {
+        TOP: 'TOP',
+        JUNGLE: 'JG',
+        MID: 'MID',
+        BOTTOM: 'BOT',
+        SUPPORT: 'SUP'
+    };
+
+    // --- State Management ---
+    let state = {
+        phase: 'setup', // setup, draft, result
+        leaders: JSON.parse(JSON.stringify(INITIAL_LEADERS)),
+        playerPool: JSON.parse(JSON.stringify(INITIAL_POOL)),
+        teams: [],
+        currentPickIndex: 0,
+        draftHistory: [],
+        filterPos: 'ALL',
+        draftOrder: [],
+        confirmModal: null,
+        alertMessage: null,
+        draggedIndex: null,
+        targetIndex: null
+    };
+
+    // State update and re-render
+    function setState(newState) {
+        state = { ...state, ...newState };
+        render();
+    }
+
+    // --- Helper Functions ---
+
+    // Icon Rendering (Lucide)
+    function renderIcon(name, classes, size = 20, strokeWidth = 2) {
+        // Lucide Icons는 동적으로 생성해야 합니다.
+        const svgString = icons[name] ? icons[name]({ size, strokeWidth }) : '';
+        return `<i class="lucide ${classes}" style="width:${size}px; height:${size}px; stroke-width:${strokeWidth}px">${svgString}</i>`;
+    }
+
+    // Position label rendering
+    function renderPositionIcon(pos) {
+        const colors = {
+            TOP: 'text-red-400 bg-red-400/10 border-red-400/20',
+            JUNGLE: 'text-green-400 bg-green-400/10 border-green-400/20',
+            MID: 'text-blue-400 bg-blue-400/10 border-blue-400/20',
+            BOTTOM: 'text-yellow-400 bg-yellow-400/10 border-yellow-400/20',
+            SUPPORT: 'text-purple-400 bg-purple-400/10 border-purple-400/20'
+        };
+        return `<span class="font-bold text-[10px] w-10 h-5 flex items-center justify-center rounded border ${colors[pos]}">
+            ${POSITION_KR[pos]}
+        </span>`;
+    }
+
+    // Generate snake draft order (12345 -> 54321)
+    function generateDraftOrder(currentTeams) {
+        const order = [];
+        const totalRounds = 4; // TOP, MID, BOT, SUP (Jungle is pre-filled)
+        const teamIndices = currentTeams.map((_, i) => i);
+
+        for (let r = 0; r < totalRounds; r++) {
+            if (r % 2 === 0) {
+                // 홀수 라운드: 1, 2, 3, 4, 5
+                order.push(...teamIndices);
+            } else {
+                // 짝수 라운드: 5, 4, 3, 2, 1
+                order.push(...[...teamIndices].reverse());
+            }
+        }
+        return order;
+    }
+
+    // --- Event Handlers for Setup Phase (Drag & Drop) ---
+
+    function handleDragStart(idx) {
+        setState({ draggedIndex: idx });
+    }
+
+    function handleDragEnter(idx) {
+        if (state.draggedIndex !== null) {
+            setState({ targetIndex: idx });
+        }
+    }
+
+    function handleDragEnd() {
+        const { draggedIndex, targetIndex, leaders } = state;
+        if (draggedIndex === null || targetIndex === null || draggedIndex === targetIndex) {
+            setState({ draggedIndex: null, targetIndex: null });
+            return;
+        }
+        
+        const newLeaders = [...leaders];
+        const draggedItemContent = newLeaders.splice(draggedIndex, 1)[0];
+        newLeaders.splice(targetIndex, 0, draggedItemContent);
+        
+        setState({ 
+            leaders: newLeaders, 
+            draggedIndex: null, 
+            targetIndex: null 
+        });
+    }
+
+    function handleLeaderNameChange(idx, value) {
+        const newLeaders = [...state.leaders];
+        newLeaders[idx].name = value;
+        setState({ leaders: newLeaders });
+    }
+
+    // --- UI Feedback Helpers (Modals and Alerts) ---
+    function showConfirmModal(message, onConfirm) {
+        setState({ confirmModal: { message, onConfirm } });
+    }
+
+    function closeConfirmModal() {
+        setState({ confirmModal: null });
+    }
+
+    function showAlert(message) {
+        setState({ alertMessage: message });
+        // 3초 후 알림 제거
+        setTimeout(() => setState({ alertMessage: null }), 3000);
+    }
+
+    // --- Core Draft Logic ---
+    function handleStartDraft() {
+        // 팀장 이름 공백 확인
+        const hasEmptyName = state.leaders.some(l => l.name.trim() === '');
+        if (hasEmptyName) {
+            showAlert("팀장 이름을 모두 입력해주세요!");
+            return;
+        }
+        
+        // 팀 구조 초기화
+        const newTeams = state.leaders.map((leader, index) => ({
+            id: index,
+            name: `${leader.name} 팀`,
+            leader: leader,
+            members: {
+                TOP: null,
+                JUNGLE: leader, // 팀장은 정글 포지션에 자동 배정
+                MID: null,
+                BOTTOM: null,
+                SUPPORT: null
+            }
+        }));
+        
+        setState({
+            teams: newTeams,
+            draftOrder: generateDraftOrder(newTeams),
+            phase: 'draft',
+            currentPickIndex: 0,
+            draftHistory: [],
+            playerPool: JSON.parse(JSON.stringify(INITIAL_POOL)), // 선수 풀 리셋
+            filterPos: 'ALL'
+        });
+    }
+
+    function handlePickPlayer(player) {
+        const currentTeamIndex = state.draftOrder[state.currentPickIndex];
+        const currentTeam = state.teams[currentTeamIndex];
+
+        if (!currentTeam) { 
+            showAlert("드래프트가 이미 종료되었습니다.");
+            return;
+        }
+
+        // 포지션 중복 확인
+        if (currentTeam.members[player.position]) {
+            showAlert(`이미 ${POSITION_KR[player.position]} 포지션에 선수가 있습니다.`);
+            return;
+        }
+
+        // 다음 상태 변수 준비
+        let nextTeams = JSON.parse(JSON.stringify(state.teams));
+        let nextPool = state.playerPool.filter(p => p.id !== player.id);
+        let nextDraftOrder = [...state.draftOrder];
+        let nextHistory = [...state.draftHistory];
+
+        // 1. 사용자 선택 처리
+        const prevTeamState = JSON.parse(JSON.stringify(nextTeams[currentTeamIndex]));
+        nextTeams[currentTeamIndex].members[player.position] = player;
+
+        // 드래프트 히스토리 기록 (수동 선택)
+        nextHistory.push({
+            pickIndex: state.currentPickIndex,
+            teamIndex: currentTeamIndex,
+            player: player,
+            previousTeamState: prevTeamState,
+            previousDraftOrder: [...state.draftOrder],
+            isAutoPick: false // 사용자 선택
+        });
+
+        // 2. 자동 배정 (Auto-Fill) 로직
+        let autoPickHappened = true;
+        while(autoPickHappened) {
+            autoPickHappened = false;
+            const positionsToDraft = ['TOP', 'MID', 'BOTTOM', 'SUPPORT'];
+            
+            for (const pos of positionsToDraft) {
+                const remainingPlayers = nextPool.filter(p => p.position === pos);
+                const emptyTeams = nextTeams.filter(t => t.members[pos] === null);
+
+                // 해당 포지션에 선수 1명, 공석 1팀만 남은 경우 자동 배정
+                if (remainingPlayers.length === 1 && emptyTeams.length === 1) {
+                    const targetPlayer = remainingPlayers[0];
+                    const targetTeam = emptyTeams[0];
+                    const targetTeamIdx = nextTeams.findIndex(t => t.id === targetTeam.id);
+
+                    const prevTargetTeamState = JSON.parse(JSON.stringify(nextTeams[targetTeamIdx]));
+                    nextTeams[targetTeamIdx].members[pos] = targetPlayer;
+
+                    // 선수 풀에서 제거
+                    nextPool = nextPool.filter(p => p.id !== targetPlayer.id);
+
+                    const prevDraftOrderSnapshot = [...nextDraftOrder];
+                    
+                    // 해당 팀의 남은 드래프트 순서(픽)를 드래프트 목록에서 제거
+                    // 현재 인덱스 이후부터 역순으로 탐색하여 제거 (가장 가까운 픽만 제거)
+                    
+                    for (let i = nextDraftOrder.length - 1; i >= state.currentPickIndex + 1; i--) {
+                         if (nextDraftOrder[i] === targetTeamIdx) {
+                            nextDraftOrder.splice(i, 1);
+                            break; // 가장 가까운 픽 하나만 제거
+                         }
+                    }
+
+                    // 자동 배정 기록
+                    nextHistory.push({
+                        pickIndex: state.currentPickIndex, // 자동 배정은 현재 픽 인덱스 시점에서 발생
+                        teamIndex: targetTeamIdx,
+                        player: targetPlayer,
+                        previousTeamState: prevTargetTeamState,
+                        previousDraftOrder: prevDraftOrderSnapshot,
+                        isAutoPick: true
+                    });
+
+                    showAlert(`[AUTO] ${POSITION_KR[pos]} ${targetPlayer.name} ➡️ ${targetTeam.name} 배정`);
+                    autoPickHappened = true; // 자동 배정이 발생했으므로 다시 체크
+                    break; 
+                }
+            }
+        }
+
+        const nextPickIndex = state.currentPickIndex + 1;
+        
+        const newState = {
+            teams: nextTeams,
+            playerPool: nextPool,
+            draftOrder: nextDraftOrder,
+            draftHistory: nextHistory,
+        };
+
+        // 드래프트 종료 확인
+        if (nextPickIndex >= nextDraftOrder.length) { // 다음 인덱스가 배열 길이와 같거나 크면 종료
+            setState({ ...newState, phase: 'result' });
+        } else {
+            setState({ ...newState, currentPickIndex: nextPickIndex });
+        }
+    }
+    
+    // Undo logic (되돌리기)
+    function handleUndo() {
+        if (state.draftHistory.length === 0) return;
+
+        // 히스토리에서 마지막 액션(수동 픽 또는 자동 픽)을 찾음
+        const lastAction = state.draftHistory[state.draftHistory.length - 1];
+        
+        let nextTeams = [...state.teams];
+        let nextPool = [...state.playerPool];
+        let nextDraftOrder = [...state.draftOrder];
+        let nextPickIndex = state.currentPickIndex;
+        let nextHistory = state.draftHistory.slice(0, -1);
+        
+        // 1. 팀 상태 복원
+        nextTeams[lastAction.teamIndex] = lastAction.previousTeamState;
+
+        // 2. 선수 풀에 선수 복원
+        nextPool.push(lastAction.player);
+        nextPool.sort((a, b) => {
+            // 선수 풀을 포지션 순서로 정렬 (TOP, JG, MID, BOT, SUP)
+            const posOrder = { TOP: 1, JUNGLE: 2, MID: 3, BOTTOM: 4, SUPPORT: 5 };
+            return posOrder[a.position] - posOrder[b.position] || a.name.localeCompare(b.name);
+        });
+
+        // 3. 드래프트 순서 및 픽 인덱스 복원
+        if (lastAction.previousDraftOrder) {
+            nextDraftOrder = lastAction.previousDraftOrder;
+        }
+
+        if (state.phase === 'result') {
+            // 결과 화면에서 되돌리기를 하면 드래프트 화면으로 돌아가고, 마지막 픽 인덱스로 돌아가야 함
+            nextPickIndex = nextDraftOrder.length - 1; // 마지막 픽이 완료된 시점으로
+        } else if (!lastAction.isAutoPick) {
+            // 수동 선택이었으면 인덱스를 1 감소 (다음 픽을 취소하고 이전 픽으로 돌아가야 하므로)
+            nextPickIndex = state.currentPickIndex - 1;
+        } 
+        // 자동 선택이었으면 currentPickIndex는 이미 이전 수동 선택을 가리키고 있으므로 그대로 유지하고
+        // 단순히 draftOrder만 복원됨.
+
+        setState({ 
+            teams: nextTeams, 
+            playerPool: nextPool, 
+            draftOrder: nextDraftOrder,
+            currentPickIndex: nextPickIndex,
+            draftHistory: nextHistory,
+            phase: state.phase === 'result' ? 'draft' : state.phase // 결과 -> 드래프트
+        });
+    }
+
+    // Copy to clipboard logic
+    function copyResult() {
+        let text = "🏆 치지직컵 드래프트 결과 🏆\n\n";
+        state.teams.forEach((t, idx) => {
+            text += `[${t.name}] (드래프트 순서 #${idx + 1})\n`;
+            POSITIONS.forEach(pos => {
+                const member = t.members[pos];
+                text += `${POSITION_KR[pos]}: ${member ? member.name : '(공석)'}\n`;
+            });
+            text += "\n";
+        });
+        
+        const copyToClipboard = (content) => {
+            const textArea = document.createElement("textarea");
+            textArea.value = content;
+            document.body.appendChild(textArea);
+            textArea.select();
+            try {
+                // document.execCommand('copy')는 iframe에서 가장 안정적인 복사 방법입니다.
+                document.execCommand('copy');
+                showAlert("결과가 클립보드에 복사되었습니다!");
+            } catch (err) {
+                showAlert("복사에 실패했습니다.");
+            }
+            document.body.removeChild(textArea);
+        };
+
+        // 최신 API를 먼저 시도, 실패 시 execCommand로 대체
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text)
+                .then(() => showAlert("결과가 클립보드에 복사되었습니다!"))
+                .catch(() => copyToClipboard(text));
+        } else {
+            copyToClipboard(text);
+        }
+    }
+
+
+    // --- Rendering Functions ---
+
+    function renderSetup() {
+        // 드래그 앤 드롭 가능한 팀장 목록 렌더링
+        const leadersHtml = state.leaders.map((leader, idx) => {
+            const isTarget = state.targetIndex !== null && state.targetIndex === idx && state.draggedIndex !== idx;
+            return `
+                <div 
+                    key="${leader.id}" 
+                    class="relative flex flex-col gap-4 group cursor-grab active:cursor-grabbing bg-gray-950 p-6 rounded-2xl border-2 border-gray-800 transition-all ${isTarget ? 'border-green-500 ring-2 ring-green-500' : 'hover:border-green-500 hover:-translate-y-2 hover:shadow-[0_10px_30px_-10px_rgba(34,197,94,0.3)]'}"
+                    draggable="true"
+                    ondragstart="handleDragStart(${idx})"
+                    ondragenter="handleDragEnter(${idx})"
+                    ondragend="handleDragEnd()"
+                    ondragover="event.preventDefault()"
+                >
+                    <div class="absolute top-4 left-4 w-8 h-8 rounded-lg bg-gray-800 flex items-center justify-center text-gray-400 font-mono font-bold text-sm border border-gray-700">
+                        ${idx + 1}
+                    </div>
+                    
+                    <div class="mt-8 text-center">
+                        <div class="text-xs text-green-500 font-bold mb-1 tracking-widest">JUNGLE</div>
+                        <input 
+                            value="${leader.name}"
+                            oninput="handleLeaderNameChange(${idx}, this.value)"
+                            class="bg-transparent focus:outline-none font-black text-3xl w-full text-center text-white placeholder-gray-700"
+                            placeholder="이름"
+                        />
+                    </div>
+                    
+                    <div class="mt-auto flex justify-center text-gray-700 group-hover:text-green-500 transition-colors">
+                        ${renderIcon('GripVertical', '', 24)}
+                    </div>
+                </div>
+            `;
+        }).join('');
+
+        return `
+            <div class="max-w-[1600px] mx-auto mt-12 animate-fade-in">
+                <div class="text-center mb-12">
+                    <h2 class="text-5xl font-black italic mb-4 tracking-tight">TEAM SETUP</h2>
+                    <p class="text-gray-400 text-lg">드래그하여 팀장(정글러)의 선발 순서를 결정하세요.</p>
+                    <button class="text-sm text-green-500 hover:text-green-400 font-bold mt-2 underline" onclick="setState({ leaders: JSON.parse(JSON.stringify(INITIAL_LEADERS)) })">초기화</button>
+                </div>
+                
+                <div class="bg-gray-900/50 rounded-3xl border border-gray-800 p-8 shadow-2xl backdrop-blur-sm">
+                    <div class="grid grid-cols-1 md:grid-cols-5 gap-4 mb-8">
+                        ${leadersHtml}
+                    </div>
+
+                    <button 
+                        onclick="handleStartDraft()"
+                        class="w-full py-6 bg-green-600 hover:bg-green-500 text-white font-black text-2xl rounded-2xl transition-all transform hover:scale-[1.01] shadow-xl shadow-green-600/20 flex items-center justify-center gap-3"
+                    >
+                        드래프트 시작 ${renderIcon('ChevronRight', '', 24, 4)}
+                    </button>
+                </div>
+            </div>
+        `;
+    }
+
+    function renderDraft() {
+        const currentTeamIndex = state.draftOrder[state.currentPickIndex];
+        const currentTeam = state.teams[currentTeamIndex];
+        const currentPickText = currentTeam ? currentTeam.name : 'DRAFT END';
+        const nextPickTeam = state.draftOrder[state.currentPickIndex + 1];
+        const nextPickText = nextPickTeam !== undefined ? state.teams[nextPickTeam].name : 'DRAFT END';
+        
+        // 팀 목록 렌더링
+        const teamsHtml = state.teams.map((team, idx) => {
+            const isCurrentTurn = state.draftOrder[state.currentPickIndex] === idx;
+            const membersHtml = POSITIONS.map(pos => {
+                const member = team.members[pos];
+                return `
+                    <div key="${pos}" class="flex items-center justify-between p-2.5 rounded-xl text-sm relative overflow-hidden group
+                        ${member ? 'bg-gray-800' : 'bg-gray-900/50 border border-dashed border-gray-800'}
+                    ">
+                        <div class="flex items-center gap-2 z-10">
+                            ${renderPositionIcon(pos)}
+                        </div>
+                        <div class="font-bold z-10 truncate max-w-[100px] text-right text-base ${member ? 'text-white' : 'text-gray-700'}">
+                            ${member ? member.name : '-'}
+                        </div>
+                        ${member ? '<div class="absolute inset-0 bg-gradient-to-r from-transparent to-gray-800/50 pointer-events-none" />' : ''}
+                    </div>
+                `;
+            }).join('');
+
+            return `
+                <div key="${team.id}" class="relative flex flex-col bg-gray-900 border rounded-2xl overflow-hidden transition-all duration-300
+                    ${isCurrentTurn ? 'border-green-500 ring-2 ring-green-500 shadow-[0_0_40px_-10px_rgba(34,197,94,0.4)] transform scale-[1.03] z-10' : 'border-gray-800 opacity-80 hover:opacity-100'}
+                ">
+                    <div class="p-4 text-center font-bold border-b border-gray-800 flex justify-between items-center ${isCurrentTurn ? 'bg-green-500/10 text-green-400' : 'bg-gray-950 text-gray-300'}">
+                        <span class="text-sm opacity-50 w-6 font-mono">#${idx+1}</span>
+                        <span class="truncate px-2 text-lg">${team.name}</span>
+                        <span class="w-6"></span>
+                    </div>
+                    <div class="flex-1 p-3 space-y-2">
+                        ${membersHtml}
+                    </div>
+                </div>
+            `;
+        }).join('');
+
+        // 선수 풀 렌더링
+        const poolPlayers = state.playerPool.filter(p => state.filterPos === 'ALL' || p.position === state.filterPos);
+        const poolHtml = poolPlayers.map(player => {
+            const isPositionFilled = currentTeam && currentTeam.members[player.position] !== null;
+            const isDisabled = isPositionFilled || !currentTeam;
+            // 인라인 이벤트 핸들러를 위해 객체를 문자열로 만들어 전달
+            const playerArg = `{ id: '${player.id}', name: '${player.name}', position: '${player.position}' }`;
+
+            return `
+                <button key="${player.id}" onclick="handlePickPlayer(${playerArg})" ${isDisabled ? 'disabled' : ''} 
+                    class="group relative flex flex-col p-4 border rounded-2xl transition-all text-left overflow-hidden 
+                    ${isDisabled ? 'bg-gray-900 border-gray-800 opacity-30 cursor-not-allowed grayscale' : 'bg-gray-800 border-gray-700 hover:border-green-500 hover:bg-gray-800 hover:shadow-[0_0_20px_-5px_rgba(34,197,94,0.3)] hover:-translate-y-1'}">
+                    <div class="flex justify-between items-start mb-2">
+                        <span class="text-[10px] font-bold text-gray-500 tracking-wider">${POSITION_KR[player.position]}</span>
+                        ${!isDisabled ? renderIcon('Check', 'text-green-500 opacity-0 group-hover:opacity-100 transition-opacity', 16) : ''}
+                    </div>
+                    <div class="font-bold text-xl ${isDisabled ? 'text-gray-500' : 'text-white group-hover:text-green-400'}">
+                        ${player.name}
+                    </div>
+                </button>
+            `;
+        }).join('');
+
+        const emptyPoolMessage = poolPlayers.length === 0 ? `
+            <div class="col-span-full py-16 text-center border-2 border-dashed border-gray-800 rounded-2xl bg-gray-900/30">
+                <p class="text-gray-500 font-bold text-lg">해당 포지션의 선수가 모두 선발되었습니다.</p>
+            </div>
+        ` : '';
+
+        // 포지션 필터 버튼 렌더링
+        const filterButtons = ['ALL', ...POSITIONS].filter(p => p !== 'JUNGLE').map(pos => `
+            <button key="${pos}" onclick="setState({ filterPos: '${pos}' })" class="px-4 py-2 rounded-xl text-xs font-bold transition-all 
+                ${state.filterPos === pos ? 'bg-green-500 text-black shadow-lg shadow-green-500/20' : 'bg-gray-800 text-gray-400 hover:bg-gray-700 border border-gray-700'}"
+            >
+                ${pos === 'ALL' ? 'ALL' : POSITION_KR[pos]}
+            </button>
+        `).join('');
+
+
+        return `
+            <div class="flex flex-col gap-6 animate-fade-in max-w-[1800px] mx-auto">
+                
+                <!-- 현재 픽 정보 -->
+                <div class="bg-gray-900 border border-gray-800 p-8 rounded-3xl flex flex-col md:flex-row items-center justify-between gap-6 shadow-2xl">
+                   <div class="flex items-center gap-6">
+                       <div class="w-20 h-20 rounded-full bg-green-500/10 flex items-center justify-center border-2 border-green-500 text-green-500 animate-pulse">
+                            ${renderIcon('User', '', 40)}
+                       </div>
+                       <div>
+                           <div class="text-green-500 font-mono text-sm font-bold mb-2 flex items-center gap-2">
+                               <span class="bg-green-500/20 px-2 py-1 rounded">ROUND ${Math.floor(state.currentPickIndex / 5) + 1} / 4</span>
+                               <span class="text-gray-500">•</span>
+                               <span>PICK ${state.currentPickIndex + 1}</span>
+                           </div>
+                           <h2 class="text-4xl md:text-5xl font-black text-white">
+                               <span class="text-gray-600 font-medium mr-3 text-2xl">NOW PICK</span>
+                               ${currentPickText}
+                           </h2>
+                       </div>
+                   </div>
+
+                   <div class="flex items-center gap-4 bg-black/40 px-8 py-4 rounded-2xl border border-gray-800">
+                       <span class="text-gray-500 text-sm font-bold tracking-widest">NEXT</span>
+                       ${renderIcon('ChevronRight', 'text-gray-600', 20)}
+                       <span class="font-bold text-xl text-gray-300">
+                           ${nextPickText}
+                       </span>
+                   </div>
+                </div>
+
+                <!-- 팀 목록 -->
+                <div class="grid grid-cols-1 md:grid-cols-5 gap-4">
+                    ${teamsHtml}
+                </div>
+
+                <!-- 선수 풀 -->
+                <div class="bg-gray-900 rounded-3xl border border-gray-800 p-6 shadow-2xl">
+                    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-6 mb-6">
+                        <div class="flex items-center gap-3">
+                            ${renderIcon('Users', 'text-gray-400', 24)}
+                            <h3 class="font-black text-2xl">PLAYER POOL</h3>
+                            <span class="bg-gray-800 text-gray-400 text-sm px-3 py-1 rounded-full font-bold border border-gray-700">
+                                ${state.playerPool.length} LEFT
+                            </span>
+                        </div>
+                        <div class="flex flex-wrap gap-2">
+                            ${filterButtons}
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-6 gap-4 max-h-[400px] overflow-y-auto pr-2 custom-scrollbar">
+                        ${poolHtml}
+                        ${emptyPoolMessage}
+                    </div>
+                </div>
+            </div>
+        `;
+    }
+
+    function renderResult() {
+        // 드래프트 결과 팀 목록 렌더링
+        const teamsHtml = state.teams.map((team, idx) => {
+            const membersHtml = POSITIONS.map(pos => `
+                <div key="${pos}" class="flex justify-between items-center text-sm p-3 rounded-xl bg-gray-900/50">
+                    ${renderPositionIcon(pos)}
+                    <span class="font-bold text-gray-200 text-base">${team.members[pos]?.name}</span>
+                </div>
+            `).join('');
+            
+            return `
+                <div key="${team.id}" class="bg-gray-800 rounded-2xl overflow-hidden border border-gray-700 hover:border-green-500/50 transition-colors shadow-lg flex flex-col">
+                    <div class="bg-gray-900 p-4 font-bold text-center border-b border-gray-700 text-green-400 text-lg">
+                        <span class="text-gray-500 mr-2 text-sm">#${idx+1}</span>
+                        ${team.name}
+                    </div>
+                    <div class="p-4 space-y-3 flex-1">
+                        ${membersHtml}
+                    </div>
+                </div>
+            `;
+        }).join('');
+
+        return `
+            <div class="max-w-7xl mx-auto mt-8 animate-fade-in pb-20">
+                <div class="bg-gray-900 border border-green-500/30 rounded-3xl overflow-hidden shadow-2xl relative">
+                    <div class="absolute top-0 left-0 w-full h-48 bg-gradient-to-b from-green-500/10 to-transparent pointer-events-none" />
+                    <div class="p-12 text-center relative z-10">
+                        <div class="w-28 h-28 flex mx-auto justify-center items-center rounded-full bg-green-500/10 mb-6 border border-green-500 animate-bounce-in-up">
+                            ${renderIcon('Trophy', 'text-green-400', 64, 1.5)}
+                        </div>
+                        <h2 class="text-6xl font-black text-white mb-4 italic tracking-tighter">DRAFT COMPLETE</h2>
+                        <p class="text-gray-400 text-xl">모든 팀 구성이 완료되었습니다. 결과를 확인하세요.</p>
+                    </div>
+                    
+                    <div class="grid grid-cols-1 md:grid-cols-5 gap-4 p-8 bg-black/20">
+                         ${teamsHtml}
+                    </div>
+
+                    <div class="p-10 flex flex-col sm:flex-row justify-center gap-6 bg-black/40 border-t border-gray-800">
+                        <button onclick="copyResult()" class="flex items-center justify-center gap-3 px-10 py-5 bg-green-600 hover:bg-green-500 text-white rounded-2xl font-bold text-xl transition-all transform hover:scale-105 shadow-xl shadow-green-900/30">
+                            ${renderIcon('Copy', '', 24, 3)} 결과 복사하기
+                        </button>
+                        <button onclick="showConfirmModal('정말 처음으로 돌아가시겠습니까?\\n모든 데이터가 초기화됩니다.', () => { setState({ phase: 'setup', leaders: JSON.parse(JSON.stringify(INITIAL_LEADERS)), playerPool: JSON.parse(JSON.stringify(INITIAL_POOL)), draftHistory: [], currentPickIndex: 0, draftOrder: [] }); })" class="flex items-center justify-center gap-3 px-10 py-5 bg-gray-700 hover:bg-gray-600 text-gray-200 rounded-2xl font-bold text-xl transition-all">
+                            ${renderIcon('RefreshCw', '', 24, 3)} 다시 하기
+                        </button>
+                    </div>
+                </div>
+             </div>
+        `;
+    }
+
+
+    // --- Core Render Logic ---
+    function render() {
+        const app = document.getElementById('app');
+        if (!app) return;
+
+        let content = '';
+        if (state.phase === 'setup') {
+            content = renderSetup();
+        } else if (state.phase === 'draft') {
+            content = renderDraft();
+        } else if (state.phase === 'result') {
+            content = renderResult();
+        }
+        
+        // 헤더 렌더링
+        const header = `
+            <header class="bg-gray-900/80 backdrop-blur-md border-b border-gray-800 sticky top-0 z-40 w-full">
+                <div class="w-full px-4 sm:px-6 py-4 flex justify-between items-center">
+                    <div class="flex items-center gap-2 group cursor-pointer" onclick="${state.phase !== 'setup' ? "showConfirmModal('메인으로 돌아가시겠습니까?', () => setState({ phase: 'setup', leaders: JSON.parse(JSON.stringify(INITIAL_LEADERS)), playerPool: JSON.parse(JSON.stringify(INITIAL_POOL)), draftHistory: [], currentPickIndex: 0, draftOrder: [] }));" : "void(0)"}">
+                        <div class="bg-green-500 p-1.5 rounded-lg group-hover:rotate-12 transition-transform">
+                            ${renderIcon('Trophy', 'text-black', 20, 3)}
+                        </div>
+                        <h1 class="text-xl font-black tracking-tighter italic">
+                            CHZZK<span class="text-green-500">CUP</span> DRAFT
+                        </h1>
+                    </div>
+
+                    <div class="flex gap-2">
+                         ${state.phase === 'draft' ? `
+                            <button onclick="showConfirmModal('현재 진행 중인 드래프트가 초기화됩니다.\\n팀장 순서를 변경하시겠습니까?', () => setState({ phase: 'setup', leaders: JSON.parse(JSON.stringify(INITIAL_LEADERS)), playerPool: JSON.parse(JSON.stringify(INITIAL_POOL)), draftHistory: [], currentPickIndex: 0, draftOrder: [] }))" class="flex items-center gap-1 px-3 py-1.5 text-sm bg-gray-800 hover:bg-gray-700 rounded-lg border border-gray-700 text-gray-300 transition-colors">
+                                ${renderIcon('Settings', '', 14)} <span class="hidden sm:inline">순서 다시정하기</span>
+                            </button>
+                            <button onclick="handleUndo()" ${state.draftHistory.length === 0 ? 'disabled' : ''} class="flex items-center gap-1 px-3 py-1.5 text-sm bg-gray-800 hover:bg-gray-700 rounded-lg border border-gray-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors text-gray-300">
+                                ${renderIcon('RotateCcw', '', 14)} <span class="hidden sm:inline">되돌리기</span>
+                            </button>
+                         ` : ''}
+                         ${state.phase === 'result' ? `
+                             <button onclick="showConfirmModal('처음으로 돌아가시겠습니까?', () => setState({ phase: 'setup', leaders: JSON.parse(JSON.stringify(INITIAL_LEADERS)), playerPool: JSON.parse(JSON.stringify(INITIAL_POOL)), draftHistory: [], currentPickIndex: 0, draftOrder: [] }))" class="flex items-center justify-center gap-2 px-3 py-1.5 text-sm bg-gray-800 hover:bg-gray-700 rounded-lg text-gray-300 transition-colors">
+                                ${renderIcon('RefreshCw', '', 14)} 처음으로
+                             </button>
+                         ` : ''}
+                    </div>
+                </div>
+                
+                <!-- 드래프트 진행 바 -->
+                ${state.phase === 'draft' ? `
+                    <div class="w-full h-1.5 bg-gray-800">
+                        <div class="h-full bg-green-500 transition-all duration-500 ease-out shadow-[0_0_15px_#22c55e]" style="width: ${(state.currentPickIndex / state.draftOrder.length) * 100}%" />
+                    </div>
+                ` : ''}
+            </header>
+        `;
+
+        // 모달 및 알림 렌더링
+        const alertHtml = state.alertMessage ? `
+            <div class="fixed bottom-8 left-1/2 transform -translate-x-1/2 z-[100] bg-green-600 text-white px-6 py-3 rounded-full shadow-xl animate-bounce-in flex items-center gap-2 whitespace-nowrap border border-green-400">
+                ${renderIcon('Check', '', 18, 3)}
+                <span class="font-bold">${state.alertMessage}</span>
+            </div>
+        ` : '';
+
+        const modalHtml = state.confirmModal ? `
+            <div class="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-fade-in">
+                <div class="bg-gray-900 border border-gray-700 rounded-2xl shadow-2xl max-w-sm w-full p-6">
+                    <div class="flex flex-col items-center text-center gap-4">
+                        ${renderIcon('AlertCircle', 'text-green-400', 48)}
+                        <h3 class="text-xl font-bold text-white">확인</h3>
+                        <p class="text-gray-400 whitespace-pre-wrap">${state.confirmModal.message}</p>
+                        <div class="flex gap-3 w-full mt-4">
+                            <button onclick="closeConfirmModal()" class="flex-1 py-3 rounded-xl bg-gray-800 hover:bg-gray-700 font-bold text-gray-300 transition-colors">취소</button>
+                            <button onclick="state.confirmModal.onConfirm(); closeConfirmModal();" class="flex-1 py-3 rounded-xl bg-green-600 hover:bg-green-500 text-white font-bold transition-colors shadow-lg shadow-green-900/20">확인</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        ` : '';
+        
+        app.innerHTML = `
+            ${header}
+            <main class="w-full p-4 sm:p-6 pb-20">
+                ${content}
+            </main>
+            ${alertHtml}
+            ${modalHtml}
+        `;
+    }
+
+    // 초기 렌더링 호출
+    document.addEventListener('DOMContentLoaded', render);
+
+
+</script>
+</body>
+</html>
